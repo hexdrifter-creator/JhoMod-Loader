@@ -1,0 +1,21 @@
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+    FILEVERSION    9,9,9,9
+    PRODUCTVERSION 9,9,9,9
+    FILEOS         0x40004L
+    FILETYPE       0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "JhoMod Loader test program"
+            VALUE "ProductName",     "Cyberpunk 2077"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

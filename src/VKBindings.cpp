@@ -2,6 +2,7 @@
 
 #include "CET.h"
 #include "Utils.h"
+#include "common/SafeFile.h"
 
 std::function<void()> VKBind::DelayedCall(const bool acIsDown) const
 {
@@ -177,13 +178,13 @@ void VKBindings::Load()
                     // load new config type
                     for (auto& bind : value.items())
                     {
-                        if (bind.value().is_number())
+                        if (bind.value().is_number_unsigned())
                             m_modIdToBinds[modName][bind.key()] = bind.value();
                         else
-                            Log::Warn("VKBindings::Load() - skipping {}.{}, its value is not a number", modName, bind.key());
+                            Log::Warn("VKBindings::Load() - skipping {}.{}, its value is not a key code", modName, bind.key());
                     }
                 }
-                else if (const auto concatPoint = modName.find('.'); concatPoint < modName.length() && value.is_number())
+                else if (const auto concatPoint = modName.find('.'); concatPoint < modName.length() && value.is_number_unsigned())
                 {
                     // load old config type
                     auto modBindName = modName.substr(0, concatPoint);
@@ -222,8 +223,8 @@ void VKBindings::Save()
     }
 
     const auto path = GetAbsolutePath(m_paths.VKBindings(), "", true);
-    std::ofstream ofs{path};
-    ofs << config.dump(4) << std::endl;
+    if (!SafeSaveJson(path, config))
+        Log::Warn("Failed to save bindings.json.");
 }
 
 void VKBindings::Update()

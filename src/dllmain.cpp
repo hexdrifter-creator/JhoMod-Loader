@@ -35,6 +35,23 @@ static DWORD WINAPI ShowWrongVersionNotice(LPVOID)
     return 0;
 }
 
+// JhoMod: any other start-up problem. The log has the details.
+static DWORD WINAPI ShowStartFailedNotice(LPVOID)
+{
+    MessageBoxW(
+        nullptr,
+        L"JhoMod Loader could not start, so Max Menu will not open. The game will open normally.\nInstall it again. If this keeps happening, send the file jhomod_loader.log to the mod author.\n\n"
+        L"JhoMod Loader no pudo iniciar, as\u00ED que Max Menu no se abrir\u00E1. El juego abrir\u00E1 normal.\nInst\u00E1lalo de nuevo. Si sigue pasando, env\u00EDa el archivo jhomod_loader.log al autor del mod.",
+        L"JhoMod Loader", MB_ICONWARNING | MB_OK | MB_SETFOREGROUND);
+    return 0;
+}
+
+static void ShowNotice(const LPTHREAD_START_ROUTINE apNotice)
+{
+    if (const auto thread = CreateThread(nullptr, 0, apNotice, nullptr, 0, nullptr))
+        CloseHandle(thread);
+}
+
 static void Initialize()
 {
     if (IsOriginalCETInstalled())
@@ -73,14 +90,15 @@ static void Initialize()
 
         const std::string reason = e.what();
         if (reason == "Unsupported version" || reason == "Unknown version")
-        {
-            if (const auto thread = CreateThread(nullptr, 0, ShowWrongVersionNotice, nullptr, 0, nullptr))
-                CloseHandle(thread);
-        }
+            ShowNotice(ShowWrongVersionNotice);
+        else if (reason != "Not Cyberpunk2077.exe") // other programs in the game folder also load the plugins
+            ShowNotice(ShowStartFailedNotice);
+
         MH_Uninitialize();
     }
     catch (...)
     {
+        ShowNotice(ShowStartFailedNotice);
         MH_Uninitialize();
     }
 }

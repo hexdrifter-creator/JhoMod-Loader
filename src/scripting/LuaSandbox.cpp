@@ -6,6 +6,8 @@
 
 #include <CET.h>
 #include <Utils.h>
+#include "common/SafeFile.h"
+#include "common/ScopeGuard.h"
 
 static constexpr const char* s_cVMGlobalObjectsWhitelist[] = {
     "_VERSION",
@@ -112,6 +114,13 @@ static constexpr const char* s_cPostInitializeModsProtectedList[] = {
 static constexpr const char* s_cGlobalExtraLibsWhitelist[] = {
     "ImGui",
 };
+
+// JhoMod: always go back to the previous folder, also after an error
+static void RestoreCurrentPath(const std::filesystem::path& acPath)
+{
+    std::error_code ec;
+    std::filesystem::current_path(acPath, ec);
+}
 
 LuaSandbox::LuaSandbox(Scripting* apScripting, const VKBindings& acVKBindings)
     : m_pScripting(apScripting)
@@ -290,6 +299,7 @@ void LuaSandbox::InitializeExtraLibsForSandbox(Sandbox& aSandbox, const sol::sta
             return std::make_tuple(nullptr, make_object(stateView, "Tried to use ImGui outside of allowed events!"));
 
         const auto previousCurrentPath = std::filesystem::current_path();
+        const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
         current_path(cSBRootPath);
 
         const auto path = GetLuaPath(acPath, cSBRootPath, false);
@@ -327,6 +337,7 @@ void LuaSandbox::InitializeDBForSandbox(Sandbox& aSandbox, const sol::state& acp
         auto& sandbox = m_sandboxes[sbId];
 
         const auto previousCurrentPath = std::filesystem::current_path();
+        const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
         current_path(sandbox.GetRootPath());
 
         CloseDBForSandbox(sandbox);
@@ -338,6 +349,7 @@ void LuaSandbox::InitializeDBForSandbox(Sandbox& aSandbox, const sol::state& acp
     sbEnv["sqlite3"] = sqlite3Copy;
 
     const auto previousCurrentPath = std::filesystem::current_path();
+    const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
     current_path(cSBRootPath);
 
     sbEnv["db"] = dbOpen(UTF16ToUTF8(GetLuaPath(L"db.sqlite3", cSBRootPath, true).native()));
@@ -375,6 +387,7 @@ void LuaSandbox::InitializeIOForSandbox(Sandbox& aSandbox, const sol::state& acp
     const auto cLoadFile = [this, cSBRootPath, cLoadString, stateView](const std::string& acPath) -> std::tuple<sol::object, sol::object>
     {
         const auto previousCurrentPath = std::filesystem::current_path();
+        const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
         current_path(cSBRootPath);
 
         auto path = GetLuaPath(acPath, cSBRootPath, false);
@@ -414,6 +427,7 @@ void LuaSandbox::InitializeIOForSandbox(Sandbox& aSandbox, const sol::state& acp
     sbEnv["require"] = [this, cLoadString, cSBRootPath, stateView, cSBEnv](const std::string& acPath) -> std::tuple<sol::object, sol::object>
     {
         const auto previousCurrentPath = std::filesystem::current_path();
+        const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
         current_path(cSBRootPath);
 
         auto path = GetLuaPath(acPath, cSBRootPath, false);
@@ -501,6 +515,7 @@ void LuaSandbox::InitializeIOForSandbox(Sandbox& aSandbox, const sol::state& acp
     sbEnv["dir"] = [this, cSBRootPath, stateView](const std::string& acPath) -> sol::table
     {
         const auto previousCurrentPath = std::filesystem::current_path();
+        const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
         current_path(cSBRootPath);
 
         const auto path = GetLuaPath(acPath, cSBRootPath, false);
@@ -533,13 +548,47 @@ void LuaSandbox::InitializeIOForSandbox(Sandbox& aSandbox, const sol::state& acp
         sol::table ioSB(acpState, sol::create);
         ioSB["read"] = DeepCopySolObject(cIO["read"], acpState);
         ioSB["write"] = DeepCopySolObject(cIO["write"], acpState);
-        ioSB["input"] = DeepCopySolObject(cIO["input"], acpState);
-        ioSB["output"] = DeepCopySolObject(cIO["output"], acpState);
+
+        // JhoMod: these also accept a file name, so it gets the same folder check as io.open
+        const auto cRedirect = [this, cIO, cSBRootPath, stateView](const char* acpFunction, const bool acAllowNonExisting, const sol::object& acFile) -> sol::object
+        {
+            const sol::protected_function cFunction = cIO[acpFunction];
+
+            const auto cCall = [&](const sol::object& acArgument) -> sol::object
+            {
+                const sol::protected_function_result cResult = acArgument == sol::nil ? cFunction() : cFunction(acArgument);
+                if (!cResult.valid())
+                {
+                    const sol::error cError = cResult;
+                    throw sol::error(cError.what());
+                }
+                return cResult.get<sol::object>();
+            };
+
+            const auto cType = acFile.get_type();
+            if (cType != sol::type::string && cType != sol::type::number) // Lua would also open a number as a file name
+                return cCall(acFile);
+
+            const auto cName = cType == sol::type::string ? acFile.as<std::string>() : std::string();
+
+            const auto previousCurrentPath = std::filesystem::current_path();
+            const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
+            current_path(cSBRootPath);
+
+            const auto path = cName.empty() ? std::filesystem::path() : GetLuaPath(cName, cSBRootPath, acAllowNonExisting);
+            if (path.empty() || cName == "db.sqlite3")
+                throw sol::error("Tried to access invalid path '" + cName + "'!");
+
+            return cCall(make_object(stateView, UTF16ToUTF8(path.native())));
+        };
+        ioSB["input"] = [cRedirect, stateView](const sol::variadic_args acArgs) { return cRedirect("input", false, acArgs.size() > 0 ? acArgs.get<sol::object>() : make_object(stateView, sol::nil)); };
+        ioSB["output"] = [cRedirect, stateView](const sol::variadic_args acArgs) { return cRedirect("output", true, acArgs.size() > 0 ? acArgs.get<sol::object>() : make_object(stateView, sol::nil)); };
         ioSB["type"] = DeepCopySolObject(cIO["type"], acpState);
         ioSB["close"] = DeepCopySolObject(cIO["close"], acpState);
         ioSB["lines"] = [this, cIO, cSBRootPath](const std::string& acPath)
         {
             const auto previousCurrentPath = std::filesystem::current_path();
+            const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
             current_path(cSBRootPath);
 
             const auto path = GetLuaPath(acPath, cSBRootPath, false);
@@ -553,6 +602,7 @@ void LuaSandbox::InitializeIOForSandbox(Sandbox& aSandbox, const sol::state& acp
         const auto cOpenWithMode = [this, cIO, cSBRootPath](const std::string& acPath, const std::string& acMode)
         {
             const auto previousCurrentPath = std::filesystem::current_path();
+            const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
             current_path(cSBRootPath);
 
             const auto path = GetLuaPath(acPath, cSBRootPath, true);
@@ -578,6 +628,7 @@ void LuaSandbox::InitializeIOForSandbox(Sandbox& aSandbox, const sol::state& acp
         osSB["rename"] = [this, cOS, cSBRootPath](const std::string& acOldPath, const std::string& acNewPath) -> std::tuple<sol::object, std::string>
         {
             const auto previousCurrentPath = std::filesystem::current_path();
+            const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
             current_path(cSBRootPath);
 
             const auto oldPath = GetLuaPath(acOldPath, cSBRootPath, false);
@@ -605,6 +656,7 @@ void LuaSandbox::InitializeIOForSandbox(Sandbox& aSandbox, const sol::state& acp
         osSB["remove"] = [this, cOS, cSBRootPath](const std::string& acPath) -> std::tuple<sol::object, std::string>
         {
             const auto previousCurrentPath = std::filesystem::current_path();
+            const ScopeGuard cRestoreCurrentPath([previousCurrentPath] { RestoreCurrentPath(previousCurrentPath); });
             current_path(cSBRootPath);
 
             const auto path = GetLuaPath(acPath, cSBRootPath, false);
@@ -710,7 +762,7 @@ std::filesystem::path LuaSandbox::GetLuaPath(std::filesystem::path aFilePath, co
         return {};
 
     const auto relativeFilePathToRoot = Relative(aFilePath, acRootPath);
-    if (relativeFilePathToRoot.native().starts_with(L"..\\") || relativeFilePathToRoot.native().find(L"\\..\\") != std::wstring::npos)
+    if (!IsInsideModFolder(relativeFilePathToRoot))
     {
         return {};
     }

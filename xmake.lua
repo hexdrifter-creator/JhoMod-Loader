@@ -33,19 +33,20 @@ add_requireconfs("**", { configs = {
     shared = false,
     vs_runtime = is_mode("release") and "MD" or "MDd" } })
 
+-- JhoMod: fixed versions, so every build uses the libraries that were reviewed
 add_requires("spdlog 1.11.0")
-add_requires("nlohmann_json")
-add_requires("hopscotch-map")
-add_requires("minhook")
-add_requires("mem")
+add_requires("nlohmann_json 3.12.0")
+add_requires("hopscotch-map 2.4.0")
+add_requires("minhook 1.3.4")
+add_requires("mem 1.0.0")
 add_requires("tiltedcore 0.2.9")
-add_requires("sqlite3")
-add_requires("xbyak")
-add_requires("stb")
-add_requires("sol2", { configs = { includes_lua = false } })
-add_requires("openrestry-luajit", { configs = { gc64 = true } })
+add_requires("sqlite3 3.55.0+0")
+add_requires("xbyak v7.06")
+add_requires("stb 2026.03.18")
+add_requires("sol2 3.5.0", { configs = { includes_lua = false } })
+add_requires("openrestry-luajit v2.1-20230119", { configs = { gc64 = true } })
 add_requireconfs("tiltedcore.mimalloc", {version = "2.2.4", override = true, configs = {rltgenrandom = true}})
-add_requires("fribidi")
+add_requires("fribidi 1.0.18")
 
 local imguiUserConfig = string.gsub(path.absolute("src/imgui_impl/imgui_user_config.h"), "\\", "/")
 add_requires("imgui v1.91.1-docking", { configs = { wchar32 = true, freetype = true, user_config = imguiUserConfig } })
@@ -136,40 +137,68 @@ target("jhomod_loader")
     on_package(function(target)
         import("net.http")
 
-        os.rm("package/*")
+        local bin = "package/bin/x64"
+        local root = bin .. "/plugins/jhomod_loader"
+        os.tryrm("package")
 
-        os.mkdir("package/bin/x64/plugins/jhomod_loader/tweakdb")
-        http.download("https://github.com/WolvenKit/WolvenKit/raw/main/WolvenKit.Common/Resources/usedhashes.kark", "package/bin/x64/plugins/jhomod_loader/tweakdb/usedhashes.kark")
-        http.download("https://github.com/WolvenKit/WolvenKit/raw/main/WolvenKit.Common/Resources/tweakdbstr.kark", "package/bin/x64/plugins/jhomod_loader/tweakdb/tweakdbstr.kark")
+        -- JhoMod: a fixed revision, and the build stops if a file is not the expected one
+        local revision = "0ec593aa569ed90e91ea54e7abf353135740233b"
+        local resources = {
+            ["usedhashes.kark"] = "e1f2bf54f5d24660a4a8ecff5694b39d2ca9db4a4a8ca3c3a8900dc71477a9e2",
+            ["tweakdbstr.kark"] = "ea74ca46375c414514d5b8577702c51c1ba55db06d24aaf73901541d212f5ebb"
+        }
+        os.mkdir(root .. "/tweakdb")
+        for name, expected in pairs(resources) do
+            local file = root .. "/tweakdb/" .. name
+            http.download("https://github.com/WolvenKit/WolvenKit/raw/" .. revision .. "/WolvenKit.Common/Resources/" .. name, file)
+            assert(hash.sha256(file) == expected, "%s is not the expected file", name)
+        end
+        assert(hash.sha256("vendor/asiloader/version.dll") == "67565dd7f899c0e4ee3903b1cc8078ff20ca80b8100497c6ac813392e431d443", "version.dll is not the expected file")
 
-        os.mkdir("package/bin/x64/plugins/jhomod_loader/scripts")
-        os.cp("scripts/*", "package/bin/x64/plugins/jhomod_loader/scripts")
+        os.mkdir(root .. "/scripts")
+        os.cp("scripts/*", root .. "/scripts")
 
-        os.mkdir("package/bin/x64/plugins/jhomod_loader/fonts")
-        os.cp("fonts/*", "package/bin/x64/plugins/jhomod_loader/fonts")
+        os.mkdir(root .. "/fonts")
+        os.cp("fonts/*", root .. "/fonts")
 
-        os.cp("vendor/asiloader/*", "package/bin/x64/")
+        os.cp("vendor/asiloader/*", bin .. "/")
 
-        os.cp("LICENSE", "package/bin/x64/")
-        os.cp("LICENSE-EXCEPTION", "package/bin/x64/")
-        os.cp("LICENSE-MIT", "package/bin/x64/")
-        os.cp("ThirdParty_LICENSES", "package/bin/x64/plugins/jhomod_loader/ThirdParty_LICENSES")
+        os.mkdir(root .. "/licenses")
+        os.cp("LICENSE", root .. "/licenses/LICENSE.txt")
+        os.cp("LICENSE-EXCEPTION", root .. "/licenses/LICENSE-EXCEPTION.txt")
+        os.cp("LICENSE-MIT", root .. "/licenses/LICENSE-MIT.txt")
+        os.cp("ThirdParty_LICENSES", root .. "/licenses/ThirdParty_LICENSES.txt")
 
-        local target_file = target:targetfile()
+        -- the exact source of this build, as the GPL asks
+        local readme = io.readfile("README_PLAYERS.txt")
+        readme = readme:gsub("@VERSION@", (os.iorun("git describe --tags"):gsub("%s", "")))
+        readme = readme:gsub("@COMMIT@", (os.iorun("git rev-parse HEAD"):gsub("%s", "")))
+        io.writefile(root .. "/README.txt", readme)
 
-        os.cp(target_file, "package/bin/x64/plugins/")
-
-        os.cp(path.join(
-            path.directory(target_file),
-            path.basename(target_file)..".pdb"
-        ), "package/bin/x64/plugins/")
+        os.cp(target:targetfile(), bin .. "/plugins/")
     end)
+
     on_install(function(target)
         cprint("${green bright}Installing JhoMod Loader ..")
         assert(os.isdir("$(installpath)"), format("The path in your configuration doesn't exist or isn't a directory.\n\tUse the follow command to set install path:\n\txmake f --installpath=%s", [["C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077\bin\x64\plugins"]]))
         os.cp(target:targetfile(), "$(installpath)")
         cprint("JhoMod Loader installed at: ${underline}%s", "$(installpath)")
     end)
+
+-- JhoMod: checks that GitHub Actions runs after every build. fake_game says it is an unknown version of the game.
+for _, name in ipairs({"loader_test", "fake_game"}) do
+    target(name)
+        set_default(false)
+        set_kind("binary")
+        add_files("tests/loader_test.cpp")
+        if name == "fake_game" then
+            add_files("tests/fake_game.rc")
+        end
+        add_packages("nlohmann_json")
+        add_defines("NOMINMAX", "WIN32_LEAN_AND_MEAN")
+        add_syslinks("User32")
+    target_end()
+end
 
 option("installpath")
     set_default("installpath")

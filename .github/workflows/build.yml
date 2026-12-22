@@ -2,22 +2,34 @@ name: Build
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+# Only what each step needs
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2025
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      # Actions are fixed to a reviewed commit, not to a tag that could change
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
+          persist-credentials: false
 
       # xmake reads the version number from the git tag. Change it here for each release
       - name: Set version
-        run: git tag -f v1.39.2-jhomod1
+        run: git tag -f v1.39.2-jhomod2
 
       - name: Setup xmake
-        uses: xmake-io/github-action-setup-xmake@v1
+        uses: xmake-io/github-action-setup-xmake@3a1a5dddfc7fa625d9a698738334bf55655a861a # v1.2.5
+        with:
+          xmake-version: '3.1.3'
 
       - name: Update xmake repository
         run: xmake.exe repo --update
@@ -26,12 +38,33 @@ jobs:
         run: xmake.exe config --arch=x64 --mode=release --yes
 
       - name: Build and package
-        run: xmake.exe package
+        run: xmake.exe package jhomod_loader
 
-      - uses: actions/upload-artifact@v4
+      - name: Build checks
+        run: |
+          xmake.exe build --yes loader_test
+          xmake.exe build --yes fake_game
+
+      - name: Run checks
+        run: ./tests/run.ps1
+
+      - name: Virus scan (Microsoft Defender)
+        run: ./tests/scan.ps1
+
+      - name: Checksums
+        run: |
+          Get-ChildItem package -Recurse -File | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), (Resolve-Path $_ -Relative)
+          } | Tee-Object SHA256SUMS.txt
+
+      # Signed proof that these files were built from this public code
+      - name: Proof of origin
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: package/bin/x64/plugins/jhomod_loader.asi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: JhoMod_Loader
-          path: |
-            package/**
-            !package/**/*.pdb
+          path: package/**
           if-no-files-found: error

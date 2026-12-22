@@ -1,0 +1,38 @@
+# Loads the real plugin in a pretend game folder and checks that it always behaves.
+$ErrorActionPreference = 'Stop'
+$test = (Get-ChildItem build -Recurse -Filter loader_test.exe | Select-Object -First 1).FullName
+$fake = (Get-ChildItem build -Recurse -Filter fake_game.exe | Select-Object -First 1).FullName
+$failed = 0
+
+Write-Host '== Settings and paths'
+& $test unit
+if ($LASTEXITCODE -ne 0) { $failed++ }
+
+function Test-Plugin($Name, $Exe, $ExeName, $Notice, $Log, $OriginalCET) {
+    Write-Host "== $Name"
+    $dir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+    $bin = "$dir/bin/x64"
+    New-Item "$bin/plugins" -ItemType Directory | Out-Null
+    Copy-Item $Exe "$bin/$ExeName"
+    Copy-Item package/bin/x64/plugins/jhomod_loader.asi "$bin/plugins"
+    if ($OriginalCET) { Set-Content "$bin/plugins/cyber_engine_tweaks.asi" 'x' }
+
+    & "$bin/$ExeName" load "$bin/plugins/jhomod_loader.asi" $Notice
+    $ok = $LASTEXITCODE -eq 0
+    if (-not $ok) { Write-Host "FAIL  exit code $LASTEXITCODE" }
+
+    $file = "$bin/plugins/jhomod_loader/jhomod_loader.log"
+    $text = if (Test-Path $file) { Get-Content $file -Raw } else { '' }
+    if ($Log -eq '' -and $text -ne '') { $ok = $false; Write-Host 'FAIL  it should stay off' }
+    if ($Log -ne '' -and $text -notmatch $Log) { $ok = $false; Write-Host "FAIL  not in the log: $Log" }
+    if ($text) { Write-Host $text }
+    if (-not $ok) { $script:failed++ }
+}
+
+Test-Plugin 'Another program: stays off' $test 'other.exe' 0 '' $false
+Test-Plugin 'Unknown game version: explains it and does not crash' $fake 'Cyberpunk2077.exe' 1 'Unsupported game version' $false
+Test-Plugin 'Game without version data: explains it and does not crash' $test 'Cyberpunk2077.exe' 1 'Unknown Game Version' $false
+Test-Plugin 'Cyber Engine Tweaks installed: stays off' $fake 'Cyberpunk2077.exe' 0 '' $true
+
+if ($failed) { throw "$failed checks failed" }
+Write-Host 'All checks passed'

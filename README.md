@@ -13,7 +13,22 @@ Please do not report its problems to them.
 - It has its own folder, `plugins/jhomod_loader`. Mods are still read from
   `plugins/cyber_engine_tweaks/mods`, so the same mod works with either loader.
 - If the original Cyber Engine Tweaks is installed, this loader stays off and lets it work.
-- If the game version is not supported, it says so instead of failing silently.
+- If the game version is not supported, or the loader cannot start, it says so instead of failing silently.
+- A damaged settings file no longer stops the loader, and settings are saved without leaving half-written files.
+- Mods can only open files in their own folder, also through `io.input` and `io.output`.
+
+`git log` shows the date of every change.
+
+## Safety
+
+- No code of its own connects to the internet, and it does not collect data.
+- Each download was built from this public code by GitHub Actions, never on a private computer.
+- The files taken from other projects are fixed to one version and checked with SHA-256.
+- Every build loads the real plugin on Windows (other program, unknown game version, original loader present)
+  and is scanned with Microsoft Defender. The results are public in the **Actions** tab.
+  These checks do not replace a test in the game.
+- To check where a file comes from:
+  `gh attestation verify jhomod_loader.asi --repo hexdrifter-creator/JhoMod-Loader`
 
 ## Build
 

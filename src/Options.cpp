@@ -3,15 +3,16 @@
 #include "config/CETVersion.h"
 #include "Paths.h"
 #include "Utils.h"
+#include "common/SafeFile.h"
 #include "RED4ext/Api/v1/Runtime.hpp"
 
 void PatchesSettings::Load(const nlohmann::json& aConfig)
 {
-    AsyncCompute = aConfig.value("disable_async_compute", AsyncCompute);
-    Antialiasing = aConfig.value("disable_antialiasing", Antialiasing);
-    DisableVignette = aConfig.value("disable_vignette", DisableVignette);
-    DisableBoundaryTeleport = aConfig.value("disable_boundary_teleport", DisableBoundaryTeleport);
-    DisableWin7Vsync = aConfig.value("disable_win7_vsync", DisableWin7Vsync);
+    AsyncCompute = SafeValue(aConfig, "disable_async_compute", AsyncCompute);
+    Antialiasing = SafeValue(aConfig, "disable_antialiasing", Antialiasing);
+    DisableVignette = SafeValue(aConfig, "disable_vignette", DisableVignette);
+    DisableBoundaryTeleport = SafeValue(aConfig, "disable_boundary_teleport", DisableBoundaryTeleport);
+    DisableWin7Vsync = SafeValue(aConfig, "disable_win7_vsync", DisableWin7Vsync);
 }
 
 nlohmann::json PatchesSettings::Save() const
@@ -30,11 +31,16 @@ void PatchesSettings::ResetToDefaults()
 
 void FontSettings::Load(const nlohmann::json& aConfig)
 {
-    Path = aConfig.value("path", Path);
-    Language = aConfig.value("language", Language);
-    BaseSize = aConfig.value("base_size", BaseSize);
-    OversampleHorizontal = aConfig.value("oversample_horizontal", OversampleHorizontal);
-    OversampleVertical = aConfig.value("oversample_vertical", OversampleVertical);
+    Path = SafeValue(aConfig, "path", Path);
+    Language = SafeValue(aConfig, "language", Language);
+    BaseSize = SafeValue(aConfig, "base_size", BaseSize);
+    OversampleHorizontal = SafeValue(aConfig, "oversample_horizontal", OversampleHorizontal);
+    OversampleVertical = SafeValue(aConfig, "oversample_vertical", OversampleVertical);
+
+    // JhoMod: values out of range would break the font and close the game
+    BaseSize = std::clamp(BaseSize, 8.0f, 96.0f);
+    OversampleHorizontal = std::clamp(OversampleHorizontal, 1, 8);
+    OversampleVertical = std::clamp(OversampleVertical, 1, 8);
 }
 
 nlohmann::json FontSettings::Save() const
@@ -49,13 +55,13 @@ void FontSettings::ResetToDefaults()
 
 void DeveloperSettings::Load(const nlohmann::json& aConfig)
 {
-    RemoveDeadBindings = aConfig.value("remove_dead_bindings", RemoveDeadBindings);
-    EnableImGuiAssertions = aConfig.value("enable_imgui_assertions", EnableImGuiAssertions);
-    DumpGameOptions = aConfig.value("dump_game_options", DumpGameOptions);
-    MaxLinesConsoleHistory = aConfig.value("max_lines_console_history", MaxLinesConsoleHistory);
-    PersistentConsole = aConfig.value("persistent_console", PersistentConsole);
-    EnableJIT = aConfig.value("enable_jit", EnableJIT);
-    ShowTools = aConfig.value("show_tools", ShowTools);
+    RemoveDeadBindings = SafeValue(aConfig, "remove_dead_bindings", RemoveDeadBindings);
+    EnableImGuiAssertions = SafeValue(aConfig, "enable_imgui_assertions", EnableImGuiAssertions);
+    DumpGameOptions = SafeValue(aConfig, "dump_game_options", DumpGameOptions);
+    MaxLinesConsoleHistory = SafeValue(aConfig, "max_lines_console_history", MaxLinesConsoleHistory);
+    PersistentConsole = SafeValue(aConfig, "persistent_console", PersistentConsole);
+    EnableJIT = SafeValue(aConfig, "enable_jit", EnableJIT);
+    ShowTools = SafeValue(aConfig, "show_tools", ShowTools);
 
     // set global "Enable ImGui Assertions"
     g_ImGuiAssertionsEnabled = EnableImGuiAssertions;
@@ -91,7 +97,7 @@ void Options::Load()
 
     auto config = nlohmann::json::parse(configFile, nullptr, false);
 
-    if (config.is_discarded())
+    if (config.is_discarded() || !config.is_object())
     {
         Log::Warn("Failed to parse config.json, using default config instead.");
         return;
@@ -118,8 +124,8 @@ void Options::Save() const
     nlohmann::json config = {{"patches", Patches.Save()}, {"font", Font.Save()}, {"developer", Developer.Save()}};
 
     const auto path = GetAbsolutePath(m_paths.Config(), "", true);
-    std::ofstream o(path);
-    o << config.dump(4) << std::endl;
+    if (!SafeSaveJson(path, config))
+        Log::Warn("Failed to save config.json.");
 }
 
 void Options::ResetToDefaults()

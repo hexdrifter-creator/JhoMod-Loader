@@ -2,15 +2,16 @@
 
 #include "Paths.h"
 #include "Utils.h"
+#include "common/SafeFile.h"
 
 void OverlayPersistentState::Load(const nlohmann::json& aConfig)
 {
-    ConsoleToggled = aConfig.value("console_toggled", ConsoleToggled);
-    BindingsToggled = aConfig.value("bindings_toggled", BindingsToggled);
-    SettingsToggled = aConfig.value("settings_toggled", SettingsToggled);
-    TweakDBEditorToggled = aConfig.value("tweakdbeditor_toggled", TweakDBEditorToggled);
-    GameLogToggled = aConfig.value("gamelog_toggled", GameLogToggled);
-    ImGuiDebugToggled = aConfig.value("imguidebug_toggled", ImGuiDebugToggled);
+    ConsoleToggled = SafeValue(aConfig, "console_toggled", ConsoleToggled);
+    BindingsToggled = SafeValue(aConfig, "bindings_toggled", BindingsToggled);
+    SettingsToggled = SafeValue(aConfig, "settings_toggled", SettingsToggled);
+    TweakDBEditorToggled = SafeValue(aConfig, "tweakdbeditor_toggled", TweakDBEditorToggled);
+    GameLogToggled = SafeValue(aConfig, "gamelog_toggled", GameLogToggled);
+    ImGuiDebugToggled = SafeValue(aConfig, "imguidebug_toggled", ImGuiDebugToggled);
 }
 
 nlohmann::json OverlayPersistentState::Save() const
@@ -21,7 +22,7 @@ nlohmann::json OverlayPersistentState::Save() const
 
 void ConsolePersistentState::Load(Options& aOptions, const nlohmann::json& aConfig)
 {
-    History = aConfig.value("history", History);
+    History = SafeValue(aConfig, "history", History);
 
     if (History.size() > aOptions.Developer.MaxLinesConsoleHistory)
         History.erase(History.begin(), History.begin() + History.size() - aOptions.Developer.MaxLinesConsoleHistory);
@@ -44,7 +45,7 @@ void PersistentState::Load()
 
     auto state = nlohmann::json::parse(configFile, nullptr, false);
 
-    if (state.is_discarded())
+    if (state.is_discarded() || !state.is_object())
         return;
 
     const auto& overlayState = state["overlay"];
@@ -67,8 +68,8 @@ void PersistentState::Save() const
         state["console"] = Console.Save();
 
     const auto path = GetAbsolutePath(m_paths.PersistentState(), "", true);
-    std::ofstream o(path);
-    o << state.dump(4) << std::endl;
+    if (!SafeSaveJson(path, state))
+        Log::Warn("Failed to save persistent.json.");
 }
 
 PersistentState::PersistentState(Paths& aPaths, Options& aOptions)
