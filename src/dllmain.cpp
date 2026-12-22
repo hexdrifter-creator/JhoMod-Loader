@@ -1,0 +1,125 @@
+#include <stdafx.h>
+
+#include "CET.h"
+
+#include "Options.h"
+
+void OptionsInitHook();
+void DisableVignettePatch();
+void DisableBoundaryTeleportPatch();
+
+static HANDLE s_modInstanceMutex = nullptr;
+
+using namespace std::chrono_literals;
+
+// JhoMod: the original Cyber Engine Tweaks always wins. Two loaders at once would crash the game.
+static bool IsOriginalCETInstalled()
+{
+    wchar_t exePath[MAX_PATH] = {0};
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    const auto root = std::filesystem::path(exePath).parent_path();
+
+    std::error_code ec;
+    return GetModuleHandleW(L"cyber_engine_tweaks.asi") != nullptr || std::filesystem::exists(root / L"plugins" / L"cyber_engine_tweaks.asi", ec) ||
+           std::filesystem::exists(root / L"cyber_engine_tweaks.asi", ec);
+}
+
+// JhoMod: tell the player why the menu is missing instead of failing silently. Own thread, so the game keeps loading.
+static DWORD WINAPI ShowWrongVersionNotice(LPVOID)
+{
+    MessageBoxW(
+        nullptr,
+        L"JhoMod Loader is not ready for this version of the game yet.\nThe game will open normally, but Max Menu will not.\nPlease look for an update on the mod page.\n\n"
+        L"JhoMod Loader todav\u00EDa no es compatible con esta versi\u00F3n del juego.\nEl juego abrir\u00E1 normal, pero sin Max Menu.\nBusca una actualizaci\u00F3n en la p\u00E1gina del mod.",
+        L"JhoMod Loader", MB_ICONINFORMATION | MB_OK | MB_SETFOREGROUND);
+    return 0;
+}
+
+static void Initialize()
+{
+    if (IsOriginalCETInstalled())
+        return;
+
+    try
+    {
+        MH_Initialize();
+
+        CET::Initialize();
+
+        const auto& options = CET::Get().GetOptions();
+
+        // single instance check
+        s_modInstanceMutex = CreateMutex(nullptr, TRUE, TEXT("JhoMod Loader Module Instance"));
+        if (s_modInstanceMutex == nullptr)
+            return;
+
+        // initialize patches
+
+        if (options.Patches.DisableVignette)
+            DisableVignettePatch();
+
+        if (options.Patches.DisableBoundaryTeleport)
+            DisableBoundaryTeleportPatch();
+
+        OptionsInitHook();
+
+        MH_EnableHook(nullptr);
+    }
+    catch (const std::exception& e)
+    {
+        // Remove the hooks so queued tasks cannot run on the destroyed instance.
+        if (const auto logger = spdlog::get("main"))
+            logger->error("JhoMod Loader failed to start: {}", e.what());
+
+        const std::string reason = e.what();
+        if (reason == "Unsupported version" || reason == "Unknown version")
+        {
+            if (const auto thread = CreateThread(nullptr, 0, ShowWrongVersionNotice, nullptr, 0, nullptr))
+                CloseHandle(thread);
+        }
+        MH_Uninitialize();
+    }
+    catch (...)
+    {
+        MH_Uninitialize();
+    }
+}
+
+static void Shutdown()
+{
+    bool inGameProcess = false;
+
+    if (s_modInstanceMutex)
+    {
+        inGameProcess = CET::Get().GetOptions().ExeValid;
+
+        MH_DisableHook(nullptr);
+        MH_Uninitialize();
+
+        CET::Shutdown();
+
+        ReleaseMutex(s_modInstanceMutex);
+    }
+
+    if (inGameProcess)
+    {
+        // flush main log (== default logger)
+        spdlog::default_logger()->flush();
+        spdlog::get("scripting")->flush();
+    }
+}
+
+BOOL APIENTRY DllMain(HMODULE mod, DWORD ul_reason_for_call, LPVOID)
+{
+    // Not safe to do this, the DLL uses thread_local storage
+    //DisableThreadLibraryCalls(mod);
+
+    switch (ul_reason_for_call)
+    {
+    case DLL_PROCESS_ATTACH: Initialize(); break;
+    case DLL_PROCESS_DETACH: Shutdown(); break;
+    default: break;
+    }
+
+    return TRUE;
+}

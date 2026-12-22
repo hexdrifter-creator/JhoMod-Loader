@@ -1,0 +1,37 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # xmake reads the version number from the git tag. Change it here for each release
+      - name: Set version
+        run: git tag -f v1.39.2-jhomod1
+
+      - name: Setup xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+
+      - name: Update xmake repository
+        run: xmake.exe repo --update
+
+      - name: Install dependencies
+        run: xmake.exe config --arch=x64 --mode=release --yes
+
+      - name: Build and package
+        run: xmake.exe package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JhoMod_Loader
+          path: |
+            package/**
+            !package/**/*.pdb
+          if-no-files-found: error
