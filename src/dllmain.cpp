@@ -30,8 +30,8 @@ static DWORD WINAPI ShowWrongVersionNotice(LPVOID)
 {
     MessageBoxW(
         nullptr,
-        L"JhoMod Loader is not ready for this version of the game yet.\nThe game will open normally, but Max Menu will not.\nPlease look for an update on the mod page.\n\n"
-        L"JhoMod Loader todav\u00EDa no es compatible con esta versi\u00F3n del juego.\nEl juego abrir\u00E1 normal, pero sin Max Menu.\nBusca una actualizaci\u00F3n en la p\u00E1gina del mod.",
+        L"JhoMod Loader is not ready for this version of the game yet.\nThe game will open normally, but the mods that need the loader will not work.\nPlease look for an update on the mod page.\n\n"
+        L"JhoMod Loader todav\u00EDa no es compatible con esta versi\u00F3n del juego.\nEl juego abrir\u00E1 normal, pero sin los mods que usan el cargador.\nBusca una actualizaci\u00F3n en la p\u00E1gina del mod.",
         L"JhoMod Loader", MB_ICONINFORMATION | MB_OK | MB_SETFOREGROUND);
     return 0;
 }
@@ -41,8 +41,8 @@ static DWORD WINAPI ShowStartFailedNotice(LPVOID)
 {
     MessageBoxW(
         nullptr,
-        L"JhoMod Loader could not start, so Max Menu will not open. The game will open normally.\nInstall it again. If this keeps happening, send the file jhomod_loader.log to the mod author.\n\n"
-        L"JhoMod Loader no pudo iniciar, as\u00ED que Max Menu no se abrir\u00E1. El juego abrir\u00E1 normal.\nInst\u00E1lalo de nuevo. Si sigue pasando, env\u00EDa el archivo jhomod_loader.log al autor del mod.",
+        L"JhoMod Loader could not start, so the mods that need it will not work. The game will open normally.\nInstall it again. If this keeps happening, send the file jhomod_loader.log to the mod author.\n\n"
+        L"JhoMod Loader no pudo iniciar, as\u00ED que los mods que lo usan no funcionar\u00E1n. El juego abrir\u00E1 normal.\nInst\u00E1lalo de nuevo. Si sigue pasando, env\u00EDa el archivo jhomod_loader.log al autor del mod.",
         L"JhoMod Loader", MB_ICONWARNING | MB_OK | MB_SETFOREGROUND);
     return 0;
 }

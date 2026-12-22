@@ -10,6 +10,19 @@
 #include <scripting/LuaVM.h>
 #include <Utils.h>
 
+// JhoMod: the loader is a separate download, so tell players when there is nothing to open yet
+static bool HasMods(const std::filesystem::path& acModsRoot)
+{
+    std::error_code ec;
+    for (auto it = std::filesystem::directory_iterator(acModsRoot, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+    {
+        std::error_code modError;
+        if (std::filesystem::exists(it->path() / L"init.lua", modError))
+            return true;
+    }
+    return false;
+}
+
 void Overlay::PostInitialize()
 {
     if (!m_initialized)
@@ -24,7 +37,11 @@ void Overlay::PostInitialize()
         else
         {
             const auto cOverlayBindCode = CET::Get().GetBindings().GetBindCodeForModBind(Bindings::GetOverlayToggleModBind());
-            ImGui::InsertNotification({ToastType::Info, NOTIFY_DEFAULT_DISMISS, "Max Menu: press %s / pulsa %s", VKBindings::GetBindString(cOverlayBindCode).c_str(), VKBindings::GetBindString(cOverlayBindCode).c_str()});
+const auto cKey = VKBindings::GetBindString(cOverlayBindCode);
+            if (HasMods(CET::Get().GetPaths().ModsRoot()))
+                ImGui::InsertNotification({ToastType::Info, NOTIFY_DEFAULT_DISMISS, "JhoMod Loader: press %s / pulsa %s", cKey.c_str(), cKey.c_str()});
+            else
+                ImGui::InsertNotification({ToastType::Info, NOTIFY_DEFAULT_DISMISS, "JhoMod Loader: no mods installed yet / todav\xC3\xADa no hay mods instalados"});
         }
 
         m_initialized = true;

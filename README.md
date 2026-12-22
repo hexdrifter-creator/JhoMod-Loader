@@ -1,6 +1,7 @@
 # JhoMod Loader
 
-Opens JhoMod menus in Cyberpunk 2077 on PC (game patch 2.51). Press **F6** in the game.
+Runs menu mods in Cyberpunk 2077 on PC (game patch 2.51). Install it once, add your mods, press **F6** in the game.
+It contains no mods: each one is a separate download.
 
 ## What it does
 
