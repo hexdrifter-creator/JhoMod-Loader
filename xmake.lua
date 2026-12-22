@@ -196,7 +196,7 @@ for _, name in ipairs({"loader_test", "fake_game"}) do
         end
         add_packages("nlohmann_json")
         add_defines("NOMINMAX", "WIN32_LEAN_AND_MEAN")
-        add_syslinks("User32")
+        add_syslinks("User32", "DbgHelp")
     target_end()
 end
 

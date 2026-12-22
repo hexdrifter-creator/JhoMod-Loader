@@ -11,6 +11,62 @@
 
 #ifdef _WIN32
 #include <Windows.h>
+#include <DbgHelp.h>
+
+// If the program gets stuck, say where instead of waiting forever.
+static DWORD WINAPI Watchdog(LPVOID apMainThread)
+{
+    Sleep(20000);
+    std::printf("FAIL  stuck for 20 seconds\n");
+
+    EnumWindows(
+        [](HWND aWindow, LPARAM) -> BOOL
+        {
+            DWORD process = 0;
+            GetWindowThreadProcessId(aWindow, &process);
+            if (process == GetCurrentProcessId())
+            {
+                wchar_t title[256] = {};
+                InternalGetWindowText(aWindow, title, 256);
+                std::printf("  window: %ls\n", title);
+            }
+            return TRUE;
+        },
+        0);
+
+    const auto thread = static_cast<HANDLE>(apMainThread);
+    const auto process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+    SymInitialize(process, nullptr, TRUE);
+    SuspendThread(thread);
+
+    CONTEXT context = {};
+    context.ContextFlags = CONTEXT_FULL;
+    GetThreadContext(thread, &context);
+
+    STACKFRAME64 frame = {};
+    frame.AddrPC = {context.Rip, 0, AddrModeFlat};
+    frame.AddrFrame = {context.Rbp, 0, AddrModeFlat};
+    frame.AddrStack = {context.Rsp, 0, AddrModeFlat};
+    for (int i = 0; i < 40; ++i)
+    {
+        if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, thread, &frame, &context, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr) || frame.AddrPC.Offset == 0)
+            break;
+
+        alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256] = {};
+        auto* symbol = reinterpret_cast<SYMBOL_INFO*>(buffer);
+        symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+        symbol->MaxNameLen = 255;
+        IMAGEHLP_MODULE64 module = {};
+        module.SizeOfStruct = sizeof(module);
+        SymGetModuleInfo64(process, frame.AddrPC.Offset, &module);
+        SymFromAddr(process, frame.AddrPC.Offset, nullptr, symbol);
+        std::printf("  %s + %llx  %s\n", module.ModuleName, frame.AddrPC.Offset - module.BaseOfImage, symbol->Name);
+    }
+
+    TerminateProcess(process, 3);
+    return 0;
+}
 #endif
 
 static int s_failed = 0;
@@ -65,16 +121,25 @@ static int Unit()
 
 int main(int argc, char** argv)
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+
     if (argc == 2 && std::strcmp(argv[1], "unit") == 0)
         return Unit();
 
 #ifdef _WIN32
     if (argc == 4 && std::strcmp(argv[1], "load") == 0)
     {
+        HANDLE self = nullptr;
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &self, 0, FALSE, DUPLICATE_SAME_ACCESS);
+        CreateThread(nullptr, 0, Watchdog, self, 0, nullptr);
+        Sleep(500);
+
+        std::printf("loading\n");
         Check(LoadLibraryA(argv[2]) != nullptr, "the plugin loads");
         Sleep(3000);
         const bool notice = FindWindowW(nullptr, L"JhoMod Loader") != nullptr;
         Check(notice == (argv[3][0] == '1'), notice ? "message to the player: shown" : "message to the player: none");
+        std::printf("closing\n");
         return s_failed;
     }
 #endif

@@ -46,9 +46,11 @@ jobs:
           xmake.exe build --yes fake_game
 
       - name: Run checks
+        timeout-minutes: 5
         run: ./tests/run.ps1
 
       - name: Virus scan (Microsoft Defender)
+        timeout-minutes: 15
         run: ./tests/scan.ps1
 
       - name: Checksums
