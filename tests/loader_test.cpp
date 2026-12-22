@@ -8,6 +8,7 @@
 #include <string>
 
 #include "../src/common/SafeFile.h"
+#include "../src/common/StartGuard.h"
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -103,6 +104,16 @@ static int Unit()
     Check(!fs::exists(folder / "config.json.tmp"), "no temporary file left");
     Check(SafeSaveJson(file, {{"name", std::string("bad \xff text")}}), "invalid text does not stop the save");
     Check(!SafeSaveJson(folder / "missing" / "config.json", config), "missing folder: reports the failure");
+
+    const auto start = folder / "starting.txt";
+    Check(StartGuard::Begin(start) && StartGuard::Begin(start), "safe mode: the first two starts are normal");
+    Check(!StartGuard::Begin(start), "safe mode: off after two failed starts");
+    Check(StartGuard::Begin(start), "safe mode: normal again afterwards");
+    StartGuard::Finish(start);
+    Check(!fs::exists(start), "safe mode: a good start clears the count");
+    std::ofstream(start) << "damaged";
+    Check(StartGuard::Begin(start), "safe mode: a damaged count is ignored");
+    Check(StartGuard::Begin(folder / "missing" / "starting.txt"), "safe mode: no permission to write, normal start");
     fs::remove_all(folder);
 
     Check(IsInsideModFolder("data/file.txt"), "file in the mod folder: allowed");

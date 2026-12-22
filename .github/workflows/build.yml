@@ -24,7 +24,7 @@ jobs:
 
       # xmake reads the version number from the git tag. Change it here for each release
       - name: Set version
-        run: git tag -f v1.39.2-jhomod4
+        run: git tag -f v1.39.2-jhomod5
 
       - name: Setup xmake
         uses: xmake-io/github-action-setup-xmake@3a1a5dddfc7fa625d9a698738334bf55655a861a # v1.2.5

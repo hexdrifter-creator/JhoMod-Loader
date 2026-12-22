@@ -4,6 +4,7 @@
 
 #include "Options.h"
 #include "common/ScopeGuard.h"
+#include "common/StartGuard.h"
 
 void OptionsInitHook();
 void DisableVignettePatch();
@@ -36,17 +37,53 @@ static DWORD WINAPI ShowWrongVersionNotice(LPVOID)
     return 0;
 }
 
-// JhoMod: with the original installed, mods in this loader's folder would stay silent. Say why, but only in the game and only if there are any.
-static bool HasOwnMods()
+static std::filesystem::path GetExePath()
 {
     wchar_t exePath[MAX_PATH] = {0};
     GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-    const std::filesystem::path exe = exePath;
-    if (_wcsicmp(exe.filename().c_str(), L"Cyberpunk2077.exe") != 0)
+    return exePath;
+}
+
+static bool IsGame()
+{
+    return _wcsicmp(GetExePath().filename().c_str(), L"Cyberpunk2077.exe") == 0;
+}
+
+static std::filesystem::path GetLoaderFolder()
+{
+    return GetExePath().parent_path() / L"plugins" / L"jhomod_loader";
+}
+
+static std::filesystem::path GetStartFile()
+{
+    return GetLoaderFolder() / L"starting.txt";
+}
+
+// Only the game counts, not other programs in its folder
+static void FinishStart()
+{
+    if (IsGame())
+        StartGuard::Finish(GetStartFile());
+}
+
+static DWORD WINAPI ShowSafeModeNotice(LPVOID)
+{
+    MessageBoxW(
+        nullptr,
+        L"The game closed twice while starting, so JhoMod Loader is off this time and the game can open.\nNext time it will start normally. If this happens again, remove the last mod you installed.\n\n"
+        L"El juego se cerr\u00F3 dos veces al iniciar, as\u00ED que JhoMod Loader est\u00E1 apagado esta vez para que pueda abrir.\nLa pr\u00F3xima vez iniciar\u00E1 normal. Si vuelve a pasar, quita el \u00FAltimo mod que instalaste.",
+        L"JhoMod Loader", MB_ICONWARNING | MB_OK | MB_SETFOREGROUND);
+    return 0;
+}
+
+// JhoMod: with the original installed, mods in this loader's folder would stay silent. Say why, but only in the game and only if there are any.
+static bool HasOwnMods()
+{
+    if (!IsGame())
         return false;
 
     std::error_code ec;
-    for (auto it = std::filesystem::directory_iterator(exe.parent_path() / L"plugins" / L"jhomod_loader" / L"mods", ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+    for (auto it = std::filesystem::directory_iterator(GetLoaderFolder() / L"mods", ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
     {
         std::error_code modError;
         if (std::filesystem::exists(it->path() / L"init.lua", modError))
@@ -91,6 +128,12 @@ static void Initialize()
         return;
     }
 
+    if (IsGame() && !StartGuard::Begin(GetStartFile()))
+    {
+        ShowNotice(ShowSafeModeNotice);
+        return;
+    }
+
     JhoModStartup::IsStarting = true;
     const ScopeGuard cStartupFinished([] { JhoModStartup::IsStarting = false; });
 
@@ -121,6 +164,8 @@ static void Initialize()
     }
     catch (const std::exception& e)
     {
+        FinishStart(); // a handled problem is not a crash
+
         // Remove the hooks so queued tasks cannot run on the destroyed instance.
         if (const auto logger = spdlog::get("main"))
             logger->error("JhoMod Loader failed to start: {}", e.what());
@@ -135,6 +180,7 @@ static void Initialize()
     }
     catch (...)
     {
+        FinishStart();
         ShowNotice(ShowStartFailedNotice);
         MH_Uninitialize();
     }
@@ -147,6 +193,7 @@ static void Shutdown()
     if (s_modInstanceMutex)
     {
         inGameProcess = CET::Get().GetOptions().ExeValid;
+        FinishStart(); // closed normally
 
         MH_DisableHook(nullptr);
         MH_Uninitialize();

@@ -9,6 +9,7 @@
 #include <d3d12/D3D12.h>
 #include <scripting/LuaVM.h>
 #include <Utils.h>
+#include "common/StartGuard.h"
 
 // JhoMod: the loader is a separate download, so tell players when there is nothing to open yet
 static bool HasMods(const std::filesystem::path& acModsRoot)
@@ -79,6 +80,11 @@ void Overlay::Update()
 {
     if (!m_initialized)
         return;
+
+    // JhoMod: the game has been drawing for a few seconds, so this start went well
+    static int s_frames = 0;
+    if (s_frames < 300 && ++s_frames == 300)
+        StartGuard::Finish(CET::Get().GetPaths().CETRoot() / L"starting.txt");
 
     ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
     

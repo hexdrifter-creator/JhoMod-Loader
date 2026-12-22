@@ -8,7 +8,7 @@ Write-Host '== Settings and paths'
 & $test unit
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-function Test-Plugin($Name, $Exe, $ExeName, $Notice, $Log, $OriginalCET, $Mod) {
+function Test-Plugin($Name, $Exe, $ExeName, $Notice, $Log, $OriginalCET, $Mod, $FailedStarts) {
     Write-Host "== $Name"
     $dir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
     $bin = "$dir/bin/x64"
@@ -19,6 +19,9 @@ function Test-Plugin($Name, $Exe, $ExeName, $Notice, $Log, $OriginalCET, $Mod) {
     if ($OriginalCET) { Set-Content "$bin/plugins/cyber_engine_tweaks.asi" 'x' }
     if ($Mod) { New-Item "$bin/plugins/jhomod_loader/mods/test" -ItemType Directory -Force | Out-Null; Set-Content "$bin/plugins/jhomod_loader/mods/test/init.lua" '-- test' }
 
+    $start = "$bin/plugins/jhomod_loader/starting.txt"
+    if ($FailedStarts) { Set-Content $start $FailedStarts }
+
     & "$bin/$ExeName" load "$bin/plugins/jhomod_loader.asi" $Notice
     $ok = $LASTEXITCODE -eq 0
     if (-not $ok) { Write-Host "FAIL  exit code $LASTEXITCODE" }
@@ -28,6 +31,7 @@ function Test-Plugin($Name, $Exe, $ExeName, $Notice, $Log, $OriginalCET, $Mod) {
     if ($Log -eq '' -and $text -ne '') { $ok = $false; Write-Host 'FAIL  it should stay off' }
     if ($Log -ne '' -and $text -notmatch $Log) { $ok = $false; Write-Host "FAIL  not in the log: $Log" }
     if ($Log -ne '' -and $text -notmatch 'jhomod_loader.mods') { if ($text -match 'search path') { $ok = $false; Write-Host 'FAIL  wrong mods folder' } }
+    if (Test-Path $start) { $ok = $false; Write-Host 'FAIL  the start count was not cleared' }
     if ($text) { Write-Host $text }
     if (-not $ok) { $script:failed++ }
 }
@@ -37,6 +41,7 @@ Test-Plugin 'Unknown game version: explains it and does not crash' $fake 'Cyberp
 Test-Plugin 'Game without version data: explains it and does not crash' $test 'Cyberpunk2077.exe' 1 'Unknown Game Version' $false
 Test-Plugin 'Cyber Engine Tweaks installed, no mods here: stays off' $fake 'Cyberpunk2077.exe' 0 '' $true $false
 Test-Plugin 'Cyber Engine Tweaks installed, mods here: stays off and explains it' $fake 'Cyberpunk2077.exe' 1 '' $true $true
+Test-Plugin 'Two failed starts: safe mode, stays off and explains it' $fake 'Cyberpunk2077.exe' 1 '' $false $true 2
 
 if ($failed) { throw "$failed checks failed" }
 Write-Host 'All checks passed'
