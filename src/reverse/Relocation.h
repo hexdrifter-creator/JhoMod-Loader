@@ -3,11 +3,28 @@
 #include <filesystem>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
+#include <string>
 
 #include <Windows.h>
 
 #include <RED4ext/Common.hpp>
 #include <RED4ext/Detail/Memory.hpp>
+
+// JhoMod: while the loader starts, a missing address turns it off and the game goes on. Later there is no safe way back.
+struct JhoModStartup
+{
+    inline static bool IsStarting = false;
+
+    static void AddressError(const std::string& acMessage)
+    {
+        if (IsStarting)
+            throw std::runtime_error(acMessage);
+
+        MessageBoxA(nullptr, (acMessage + "\nProcess will now close.").c_str(), "JhoMod Loader", MB_ICONERROR | MB_OK);
+        TerminateProcess(GetCurrentProcess(), 1);
+    }
+};
 
 template<>
 struct RED4ext::Detail::AddressResolverOverride<uint32_t> : std::true_type
@@ -34,10 +51,9 @@ struct RED4ext::Detail::AddressResolverOverride<uint32_t> : std::true_type
                {
                    std::stringstream stream;
                    stream << "Failed to get '" << dllName
-                          << "' handle.\nProcess will now close.\n\nLast error: " << GetLastError();
+                          << "' handle.\n\nLast error: " << GetLastError();
 
-                   MessageBoxA(nullptr, stream.str().c_str(), "JhoMod Loader", MB_ICONERROR | MB_OK);
-                   TerminateProcess(GetCurrentProcess(), 1);
+                   JhoModStartup::AddressError(stream.str());
                    return; // Disable stupid warning
                }
 
@@ -46,10 +62,9 @@ struct RED4ext::Detail::AddressResolverOverride<uint32_t> : std::true_type
                {
                    std::stringstream stream;
                    stream << "Failed to get '" << functionName
-                          << "' address.\nProcess will now close.\n\nLast error: " << GetLastError();
+                          << "' address.\n\nLast error: " << GetLastError();
 
-                   MessageBoxA(nullptr, stream.str().c_str(), "JhoMod Loader", MB_ICONERROR | MB_OK);
-                   TerminateProcess(GetCurrentProcess(), 1);
+                   JhoModStartup::AddressError(stream.str());
                }
            });
 
@@ -57,10 +72,9 @@ struct RED4ext::Detail::AddressResolverOverride<uint32_t> : std::true_type
         if (address == nullptr)
         {
             std::stringstream stream;
-            stream << "Failed to resolve address for hash " << std::hex << std::showbase << aHash << ".\nProcess will now close.";
+            stream << "Failed to resolve address for hash " << std::hex << std::showbase << aHash << ".";
 
-            MessageBoxA(nullptr, stream.str().c_str(), "JhoMod Loader", MB_ICONERROR | MB_OK);
-            TerminateProcess(GetCurrentProcess(), 1);
+            JhoModStartup::AddressError(stream.str());
         }
 
         return reinterpret_cast<uintptr_t>(address);

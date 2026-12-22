@@ -18,7 +18,12 @@ using TCallScriptFunction = bool (*)(RED4ext::IFunction* apFunction, RED4ext::IS
 
 TRunPureScriptFunction RealRunPureScriptFunction = nullptr;
 TCreateFunction RealCreateFunction = nullptr;
-RED4ext::UniversalRelocFunc<TCallScriptFunction> CallScriptFunction(RED4ext::Detail::AddressHashes::CBaseFunction_InternalExecute);
+// JhoMod: looked up on first use. As a global it ran before the game version check, and a failure closed the game.
+static auto& GetCallScriptFunction()
+{
+    static RED4ext::UniversalRelocFunc<TCallScriptFunction> CallScriptFunction(RED4ext::Detail::AddressHashes::CBaseFunction_InternalExecute);
+    return CallScriptFunction;
+}
 
 constexpr size_t s_cMaxFunctionSize = std::max({sizeof(RED4ext::CClassFunction), sizeof(RED4ext::CClassStaticFunction), sizeof(RED4ext::CGlobalFunction)});
 
@@ -357,7 +362,7 @@ void FunctionOverride::HandleOverridenFunction(RED4ext::IScriptable* apContext, 
 
     lock.unlock();
 
-    CallScriptFunction(pRealFunction, apContext, apFrame, apOut, a4);
+    GetCallScriptFunction()(pRealFunction, apContext, apFrame, apOut, a4);
 }
 
 bool FunctionOverride::ExecuteChain(
@@ -428,7 +433,7 @@ bool FunctionOverride::ExecuteChain(
             apFrame->code = apCode;
             apFrame->currentParam = aParam;
 
-            realRetValue = CallScriptFunction(pRealFunction, apContext, apFrame, apResult->value, apResult->type);
+            realRetValue = GetCallScriptFunction()(pRealFunction, apContext, apFrame, apResult->value, apResult->type);
         }
     }
 

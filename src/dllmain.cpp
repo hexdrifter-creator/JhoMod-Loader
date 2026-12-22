@@ -3,6 +3,7 @@
 #include "CET.h"
 
 #include "Options.h"
+#include "common/ScopeGuard.h"
 
 void OptionsInitHook();
 void DisableVignettePatch();
@@ -56,6 +57,9 @@ static void Initialize()
 {
     if (IsOriginalCETInstalled())
         return;
+
+    JhoModStartup::IsStarting = true;
+    const ScopeGuard cStartupFinished([] { JhoModStartup::IsStarting = false; });
 
     try
     {

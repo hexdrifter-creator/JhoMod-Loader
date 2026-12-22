@@ -15,6 +15,7 @@ function Test-Plugin($Name, $Exe, $ExeName, $Notice, $Log, $OriginalCET) {
     New-Item "$bin/plugins" -ItemType Directory | Out-Null
     Copy-Item $Exe "$bin/$ExeName"
     Copy-Item package/bin/x64/plugins/jhomod_loader.asi "$bin/plugins"
+    Copy-Item package/bin/x64/plugins/jhomod_loader "$bin/plugins" -Recurse
     if ($OriginalCET) { Set-Content "$bin/plugins/cyber_engine_tweaks.asi" 'x' }
 
     & "$bin/$ExeName" load "$bin/plugins/jhomod_loader.asi" $Notice
