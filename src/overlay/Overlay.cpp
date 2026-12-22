@@ -37,11 +37,11 @@ void Overlay::PostInitialize()
         else
         {
             const auto cOverlayBindCode = CET::Get().GetBindings().GetBindCodeForModBind(Bindings::GetOverlayToggleModBind());
-const auto cKey = VKBindings::GetBindString(cOverlayBindCode);
+            const auto cKey = VKBindings::GetBindString(cOverlayBindCode);
             if (HasMods(CET::Get().GetPaths().ModsRoot()))
                 ImGui::InsertNotification({ToastType::Info, NOTIFY_DEFAULT_DISMISS, "JhoMod Loader: press %s / pulsa %s", cKey.c_str(), cKey.c_str()});
             else
-                ImGui::InsertNotification({ToastType::Info, NOTIFY_DEFAULT_DISMISS, "JhoMod Loader: no mods installed yet / todav\xC3\xADa no hay mods instalados"});
+                ImGui::InsertNotification({ToastType::Info, NOTIFY_DEFAULT_DISMISS, "JhoMod Loader: no mods installed yet / todav\xC3\xAD" "a no hay mods instalados"});
         }
 
         m_initialized = true;
