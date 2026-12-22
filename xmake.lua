@@ -91,7 +91,7 @@ target("jhomod_loader")
 
         -- Set up other basic config variables.
         configVars.CET_CURRENT_YEAR = tonumber(os.date("%Y"))
-        configVars.CET_GROUP_NAME = "JhoMod, based on Cyber Engine Tweaks by its team"
+        configVars.CET_GROUP_NAME = "JhoMod"
         configVars.CET_FILE_NAME = target:filename();
 
         -- Set up build type.
@@ -164,6 +164,7 @@ target("jhomod_loader")
         os.cp("vendor/asiloader/*", bin .. "/")
 
         os.mkdir(root .. "/licenses")
+        os.cp("NOTICE.md", root .. "/licenses/NOTICE.txt")
         os.cp("LICENSE", root .. "/licenses/LICENSE.txt")
         os.cp("LICENSE-EXCEPTION", root .. "/licenses/LICENSE-EXCEPTION.txt")
         os.cp("LICENSE-MIT", root .. "/licenses/LICENSE-MIT.txt")

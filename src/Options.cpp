@@ -180,13 +180,13 @@ Options::Options(Paths& aPaths)
 
     set_default_logger(CreateLogger(GetAbsolutePath(L"jhomod_loader.log", m_paths.CETRoot(), true), "main", nullptr, "[%Y-%m-%d %H:%M:%S UTC%z] [%l] [%!] [%t] %v"));
 
-    Log::Info("JhoMod Loader is starting (based on Cyber Engine Tweaks)...");
+    Log::Info("JhoMod Loader is starting...");
 
     GameImage.Initialize();
 
     if (GameImage.FileVersion.major != 0)
     {
-        Log::Info("CET version {}", CET_VERSION_FULL);
+        Log::Info("Loader version {}", CET_VERSION_FULL);
         Log::Info("Game version {}.{}.{}.{}", GameImage.FileVersion.major, GameImage.FileVersion.minor, GameImage.FileVersion.build, GameImage.FileVersion.revision);
         Log::Info("Root path: \"{}\"", UTF16ToUTF8(aPaths.GameRoot().native()));
         Log::Info("JhoMod Loader path: \"{}\"", UTF16ToUTF8(aPaths.CETRoot().native()));

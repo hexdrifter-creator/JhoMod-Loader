@@ -18,8 +18,7 @@ Pulsa F6 en el juego para abrir el menú.
 - ¿Problemas? Envía el archivo bin\x64\plugins\jhomod_loader\jhomod_loader.log al autor del mod.
 
 LICENSE
-This is a modified, unofficial version of Cyber Engine Tweaks 1.39.2, changed by JhoMod
-in December 2026. It is not made or endorsed by its authors or by CD PROJEKT RED.
+Unofficial modified version of a free program. Credits: licenses\NOTICE.txt
 It is free software under the GNU GPL version 3 with additional permissions, and comes
 with ABSOLUTELY NO WARRANTY. See the "licenses" folder.
 Source code of this exact build:
