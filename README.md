@@ -9,7 +9,8 @@ It contains no mods: each one is a separate download.
 - Players only see the menus. The modding tools are hidden; to show them, set
   `"show_tools": true` in `plugins/jhomod_loader/config.json`.
 - If the game version is not supported, or the loader cannot start, it says so and the game opens normally.
-- If another loader of the same kind is already installed, this one stays off, so they do not clash.
+- It has its own mods folder: `bin/x64/plugins/jhomod_loader/mods`.
+- If another loader of the same kind is already installed, this one stays off, so they do not clash, and it says so.
 - A damaged settings file does not stop the loader, and settings are saved without leaving half-written files.
 - Mods can only open files in their own folder.
 

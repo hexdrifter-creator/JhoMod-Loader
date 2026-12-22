@@ -36,6 +36,35 @@ static DWORD WINAPI ShowWrongVersionNotice(LPVOID)
     return 0;
 }
 
+// JhoMod: with the original installed, mods in this loader's folder would stay silent. Say why, but only in the game and only if there are any.
+static bool HasOwnMods()
+{
+    wchar_t exePath[MAX_PATH] = {0};
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    const std::filesystem::path exe = exePath;
+    if (_wcsicmp(exe.filename().c_str(), L"Cyberpunk2077.exe") != 0)
+        return false;
+
+    std::error_code ec;
+    for (auto it = std::filesystem::directory_iterator(exe.parent_path() / L"plugins" / L"jhomod_loader" / L"mods", ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+    {
+        std::error_code modError;
+        if (std::filesystem::exists(it->path() / L"init.lua", modError))
+            return true;
+    }
+    return false;
+}
+
+static DWORD WINAPI ShowOtherLoaderNotice(LPVOID)
+{
+    MessageBoxW(
+        nullptr,
+        L"JhoMod Loader is off because Cyber Engine Tweaks is installed. Both cannot run at the same time.\nTo use your JhoMod mods, move the file cyber_engine_tweaks.asi out of bin\\x64\\plugins.\n\n"
+        L"JhoMod Loader est\u00E1 apagado porque tienes Cyber Engine Tweaks. No pueden funcionar los dos a la vez.\nPara usar tus mods de JhoMod, saca el archivo cyber_engine_tweaks.asi de bin\\x64\\plugins.",
+        L"JhoMod Loader", MB_ICONINFORMATION | MB_OK | MB_SETFOREGROUND);
+    return 0;
+}
+
 // JhoMod: any other start-up problem. The log has the details.
 static DWORD WINAPI ShowStartFailedNotice(LPVOID)
 {
@@ -56,7 +85,11 @@ static void ShowNotice(const LPTHREAD_START_ROUTINE apNotice)
 static void Initialize()
 {
     if (IsOriginalCETInstalled())
+    {
+        if (HasOwnMods())
+            ShowNotice(ShowOtherLoaderNotice);
         return;
+    }
 
     JhoModStartup::IsStarting = true;
     const ScopeGuard cStartupFinished([] { JhoModStartup::IsStarting = false; });

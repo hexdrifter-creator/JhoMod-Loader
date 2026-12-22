@@ -78,8 +78,8 @@ Paths::Paths()
     if (exists(m_vkBindings) && !file_size(m_vkBindings))
         std::filesystem::remove(m_vkBindings);
 
-    // JhoMod: mods stay in the usual CET folder, so the same mod works with either loader
-    m_modsRoot = m_gameRoot / L"plugins" / L"cyber_engine_tweaks" / L"mods";
+    // JhoMod: its own mods folder, separate from any other loader
+    m_modsRoot = m_cetRoot / L"mods";
     create_directories(m_modsRoot);
 
     m_r6CacheModdedRoot = m_gameRoot;
